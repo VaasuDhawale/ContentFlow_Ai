@@ -1,0 +1,48 @@
+/* This file injects all of Tailwind's styles into your application.
+  It's crucial for making the app look as designed.
+*/
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Custom styles for the "auto-post" toggle switch on the calendar.
+  This creates a modern, animated checkbox.
+*/
+.toggle-checkbox {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: #4b5563; /* gray-600 */
+  border-radius: 9999px;
+  cursor: pointer;
+  height: 1.25rem;
+  position: relative;
+  transition: background-color 0.2s ease-in-out;
+  width: 2.25rem;
+}
+
+.toggle-checkbox::before {
+  background-color: white;
+  border-radius: 9999px;
+  content: '';
+  height: 1rem;
+  left: 0.125rem;
+  position: absolute;
+  top: 0.125rem;
+  transform: translateX(0);
+  transition: transform 0.2s ease-in-out;
+  width: 1rem;
+}
+
+.toggle-checkbox:checked {
+  background-color: #4f46e5; /* indigo-600 */
+}
+
+.toggle-checkbox:checked::before {
+  transform: translateX(1rem);
+}
+
+/* Adds a smooth scroll behavior to the entire app */
+html {
+  scroll-behavior: smooth;
+}
