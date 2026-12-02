@@ -2,6 +2,10 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Firebase setup
+
+Set `REACT_APP_FIREBASE_API_KEY` to the Firebase web API key in a local `.env.local` file before running `npm start`. Set the same variable in the deployment build environment before running `npm run build`. Hosting environments that inject `__firebase_config` can supply the Firebase configuration there.
+
 ## Available Scripts
 
 In the project directory, you can run:
