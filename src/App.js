@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { getFirestore, collection, doc, onSnapshot, addDoc, deleteDoc, updateDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
+import { getFirestore, collection, doc, onSnapshot, addDoc, deleteDoc, updateDoc, runTransaction, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { Calendar as IconCalendar, Users, Lightbulb, BarChart2, LayoutDashboard, Loader2, Save, Trash2, Edit, Menu, X, Sun, Moon, Link as LinkIcon, PlusCircle, BrainCircuit, Share2, LogOut, Info, LifeBuoy, Send, TrendingUp, Image as ImageIcon, Sparkles, CheckCircle, Video } from 'lucide-react';
+import { Calendar as IconCalendar, Users, Lightbulb, BarChart2, LayoutDashboard, Loader2, Save, Trash2, Edit, Menu, X, Sun, Moon, Link as LinkIcon, PlusCircle, BrainCircuit, Share2, LogOut, Info, LifeBuoy, Send, TrendingUp, Image as ImageIcon, CheckCircle, Video } from 'lucide-react';
 
 // --- Firebase Configuration ---
-// These global variables are provided by the hosting environment. Using them is secure.
+// The hosting environment can supply a complete Firebase configuration.
 // eslint-disable-next-line no-undef
 const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
-    apiKey: "AIzaSyCrq8mdpPnP4y6hKGo9t-TPt-PnAROZBhM",
+    apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
     authDomain: "contentflow-ai-895d4.firebaseapp.com",
     projectId: "contentflow-ai-895d4",
     storageBucket: "contentflow-ai-895d4.appspot.com",
@@ -20,10 +20,9 @@ const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__f
 // eslint-disable-next-line no-undef
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
-// Initialize Firebase securely
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
+const app = firebaseConfig.apiKey ? initializeApp(firebaseConfig) : null;
+const auth = app ? getAuth(app) : null;
+const db = app ? getFirestore(app) : null;
 
 // --- App Icon Component ---
 const AppIcon = () => (
@@ -133,7 +132,7 @@ const ToastNotification = ({ message, type, onDismiss }) => {
 export default function App() {
     const [currentPage, setCurrentPage] = useState('dashboard');
     const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(Boolean(auth));
     const [isSidebarOpen, setSidebarOpen] = useState(false);
     const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'dark');
     const [notification, setNotification] = useState({ message: '', type: 'info' });
@@ -144,6 +143,7 @@ export default function App() {
     }, [theme]);
 
     useEffect(() => {
+        if (!auth) return undefined;
         const unsubscribe = onAuthStateChanged(auth, currentUser => {
             setUser(currentUser);
             setLoading(false);
@@ -170,6 +170,15 @@ export default function App() {
             default: return <Dashboard userId={user.uid} />;
         }
     };
+
+    if (!auth) {
+        return (
+            <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-gray-50 p-6 text-gray-800 dark:bg-gray-900 dark:text-white" role="alert">
+                <AppIcon />
+                <p className="text-center">Firebase configuration is required to sign in. See the project README for setup.</p>
+            </main>
+        );
+    }
 
     if (loading) {
         return <div className="bg-white dark:bg-gray-900 flex items-center justify-center h-screen"><Loader2 className="animate-spin h-12 w-12 text-gray-800 dark:text-white" /></div>;
@@ -617,7 +626,7 @@ const PostModal = ({ post, onSave, onCancel, date }) => {
 const ContentCalendar = ({ userId, showNotification }) => {
     const [scheduledPosts, setScheduledPosts] = useState([]);
     const [savedIdeas, setSavedIdeas] = useState([]);
-    const [currentDate, setCurrentDate] = useState(new Date());
+    const [currentDate, setCurrentDate] = useState(() => new Date());
     const [editingPost, setEditingPost] = useState(null);
     const [sharingPost, setSharingPost] = useState(null);
     const [creatingPostDate, setCreatingPostDate] = useState(null);
@@ -629,12 +638,15 @@ const ContentCalendar = ({ userId, showNotification }) => {
         if (!userId) return;
         const postsQuery = query(collection(db, `artifacts/${appId}/users/${userId}/scheduledPosts`), orderBy("scheduledAt"));
         const postsUnsub = onSnapshot(postsQuery, snapshot => {
-            setScheduledPosts(snapshot.docs.map(d => ({ id: d.id, ...d.data(), scheduledAt: d.data().scheduledAt.toDate() })));
+            setScheduledPosts(snapshot.docs.map(d => {
+                const data = d.data();
+                return { ...data, id: d.id, scheduledAt: data.scheduledAt.toDate() };
+            }));
         });
         
         const ideasQuery = query(collection(db, `artifacts/${appId}/users/${userId}/contentIdeas`), orderBy("createdAt", "desc"));
         const ideasUnsub = onSnapshot(ideasQuery, snapshot => {
-            setSavedIdeas(snapshot.docs.map(d => ({ id: d.id, ...d.data()})));
+            setSavedIdeas(snapshot.docs.map(d => ({ ...d.data(), id: d.id })));
         });
 
         return () => {
@@ -660,14 +672,34 @@ const ContentCalendar = ({ userId, showNotification }) => {
     const handleScheduleIdea = useCallback(async (idea, day) => {
         if (!userId || !idea) return;
         const scheduleDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), day);
-        const { id, ...ideaData } = idea;
-        await addDoc(collection(db, `artifacts/${appId}/users/${userId}/scheduledPosts`), {
-            ...ideaData,
-            scheduledAt: scheduleDate
-        });
-        await deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/contentIdeas`, id));
-        setIdeaToSchedule(null);
-        showNotification("Idea scheduled!", "success");
+        const userPath = `artifacts/${appId}/users/${userId}`;
+        const ideaRef = doc(db, `${userPath}/contentIdeas`, idea.id);
+        const postRef = doc(db, `${userPath}/scheduledPosts`, idea.id);
+
+        try {
+            await runTransaction(db, async transaction => {
+                const ideaSnapshot = await transaction.get(ideaRef);
+                if (!ideaSnapshot.exists()) {
+                    // A concurrent attempt or a retry may have already moved the idea.
+                    const postSnapshot = await transaction.get(postRef);
+                    if (postSnapshot.exists()) return;
+                    throw new Error('This saved idea is unavailable.');
+                }
+
+                transaction.set(postRef, {
+                    ...ideaSnapshot.data(),
+                    scheduledAt: scheduleDate,
+                    createdAt: serverTimestamp(),
+                    autoPost: false,
+                });
+                transaction.delete(ideaRef);
+            });
+            setIdeaToSchedule(null);
+            showNotification("Idea scheduled!", "success");
+        } catch (error) {
+            console.error('Failed to schedule idea:', error);
+            showNotification("Could not schedule this idea. Please try again.", "error");
+        }
     }, [userId, currentDate, showNotification]);
 
 
@@ -689,7 +721,7 @@ const ContentCalendar = ({ userId, showNotification }) => {
             for (let i = 0; i < ideas.length; i++) {
                 const scheduleDate = new Date(today); scheduleDate.setDate(today.getDate() + i);
                 await addDoc(collection(db, `artifacts/${appId}/users/${userId}/scheduledPosts`), {
-                    headline: ideas[i].headline, body: ideas[i].body, scheduledAt: scheduleDate, createdAt: serverTimestamp(), autoPost: true, imageUrl: null
+                    headline: ideas[i].headline, body: ideas[i].body, scheduledAt: scheduleDate, createdAt: serverTimestamp(), autoPost: false, imageUrl: null
                 });
             }
             setCalendarRequest('');
@@ -700,6 +732,10 @@ const ContentCalendar = ({ userId, showNotification }) => {
         }
         finally { setIsGenerating(false); }
     }, [calendarRequest, userId, showNotification]);
+
+    const changeMonth = (offset) => {
+        setCurrentDate(date => new Date(date.getFullYear(), date.getMonth() + offset, 1));
+    };
 
     const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
     const firstDayOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay();
@@ -722,7 +758,12 @@ const ContentCalendar = ({ userId, showNotification }) => {
 
             <div className="flex flex-col lg:flex-row gap-6">
                 <div className="flex-[3] bg-white dark:bg-gray-800 p-2 sm:p-6 rounded-lg shadow">
-                    <div className="flex justify-between items-center mb-4"><button onClick={() => setCurrentDate(new Date(currentDate.setMonth(currentDate.getMonth() - 1)))} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">&lt;</button><h2 className="text-xl sm:text-2xl font-bold text-center">{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</h2><button onClick={() => setCurrentDate(new Date(currentDate.setMonth(currentDate.getMonth() + 1)))} className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">&gt;</button></div>
+                    <div className="flex justify-between items-center mb-4">
+                        <button type="button" onClick={() => changeMonth(-1)} aria-label="Previous month" className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">&lt;</button>
+                        <h2 className="text-xl sm:text-2xl font-bold text-center">{currentDate.toLocaleString('default', { month: 'long', year: 'numeric' })}</h2>
+                        <button type="button" onClick={() => changeMonth(1)} aria-label="Next month" className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700">&gt;</button>
+                    </div>
+                    <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">Auto-post is a demo preference. Use Share Post to share scheduled content.</p>
                     <div className="grid grid-cols-7 gap-1 sm:gap-2">
                         {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, index) => <div key={`${day}-${index}`} className="text-center font-bold text-gray-500 dark:text-gray-400 text-xs sm:text-base">{day}</div>)}
                         {Array.from({ length: firstDayOfMonth }).map((_, i) => <div key={`empty-${i}`}></div>)}
@@ -739,7 +780,7 @@ const ContentCalendar = ({ userId, showNotification }) => {
                                             <p className="font-bold truncate">{post.headline}</p>
                                             <div className="flex items-center justify-between mt-2">
                                                 <div className="flex items-center gap-2">
-                                                    <input type="checkbox" checked={post.autoPost} onChange={() => toggleAutoPost(post)} className="toggle-checkbox" title="Toggle Auto-post"/>
+                                                    <input type="checkbox" checked={Boolean(post.autoPost)} onChange={() => toggleAutoPost(post)} className="toggle-checkbox" title="Demo auto-post preference" aria-label="Demo auto-post preference"/>
                                                     <button onClick={() => setSharingPost(post)} title="Share Post"><Share2 size={14}/></button>
                                                 </div>
                                                 <button onClick={() => setEditingPost(post)} title="Edit Post"><Edit size={14}/></button>
@@ -768,22 +809,30 @@ const ContentCalendar = ({ userId, showNotification }) => {
 };
 const ScheduleModal = ({ idea, daysInMonth, onSchedule, onCancel }) => {
     const [day, setDay] = useState('');
-    const handleSubmit = (e) => {
+    const [isScheduling, setIsScheduling] = useState(false);
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        const dayNum = parseInt(day);
-        if (day && !isNaN(dayNum) && dayNum >= 1 && dayNum <= daysInMonth) { onSchedule(idea, dayNum); }
+        const dayNum = Number(day);
+        if (isScheduling || !Number.isInteger(dayNum) || dayNum < 1 || dayNum > daysInMonth) return;
+
+        setIsScheduling(true);
+        try {
+            await onSchedule(idea, dayNum);
+        } finally {
+            setIsScheduling(false);
+        }
     };
     return (
         <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
-            <div className="bg-white dark:bg-gray-800 rounded-lg p-8 w-full max-w-md shadow-xl">
-                <h3 className="text-xl font-bold mb-4">Schedule Idea</h3>
+            <div role="dialog" aria-modal="true" aria-labelledby="schedule-idea-title" className="bg-white dark:bg-gray-800 rounded-lg p-8 w-full max-w-md shadow-xl">
+                <h3 id="schedule-idea-title" className="text-xl font-bold mb-4">Schedule Idea</h3>
                 <p className="font-semibold text-indigo-600 dark:text-indigo-400 mb-4 truncate">{idea.headline}</p>
                 <form onSubmit={handleSubmit}>
                     <label htmlFor="day-input" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Enter day to schedule (1-{daysInMonth})</label>
                     <input id="day-input" type="number" value={day} onChange={e => setDay(e.target.value)} min="1" max={daysInMonth} className="w-full bg-gray-100 dark:bg-gray-700 p-3 rounded mb-6 focus:outline-none focus:ring-2 focus:ring-indigo-500" required autoFocus />
                     <div className="flex justify-end space-x-4">
-                        <button type="button" onClick={onCancel} className="px-6 py-2 rounded-lg font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600">Cancel</button>
-                        <button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg font-semibold">Schedule</button>
+                        <button type="button" onClick={onCancel} disabled={isScheduling} className="px-6 py-2 rounded-lg font-semibold bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 disabled:opacity-50">Cancel</button>
+                        <button type="submit" disabled={isScheduling} className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg font-semibold disabled:opacity-50">{isScheduling ? 'Scheduling…' : 'Schedule'}</button>
                     </div>
                 </form>
             </div>
@@ -834,7 +883,7 @@ const Integrations = () => {
             <h2 className="text-3xl font-bold mb-6">Integrations</h2>
             <div className="bg-white dark:bg-gray-800 p-6 rounded-lg shadow">
                 <h3 className="text-xl font-bold mb-4">Connect Your Social Accounts</h3>
-                <p className="text-gray-600 dark:text-gray-400 mb-4">Enable automatic posting by connecting your social media profiles. The "Auto-post" toggle on the calendar will then publish your content automatically on the scheduled date.</p>
+                <p className="text-gray-600 dark:text-gray-400 mb-4">The calendar's Auto-post switch saves a demo preference. Use the calendar's Share Post action to share content today.</p>
                 <div className="border-t border-gray-200 dark:border-gray-700 my-6"></div>
                 <h4 className="text-lg font-bold mb-2">How Does It Work?</h4>
                 <p className="text-gray-600 dark:text-gray-400 mb-4">For security, direct posting from a browser application isn't possible. A full implementation of this feature requires a secure server-side component that would:</p>
@@ -843,9 +892,6 @@ const Integrations = () => {
                     <li>Run a check every minute to see if any posts are scheduled to be published.</li>
                     <li>Use the official Instagram Graph API to post the content and caption at the scheduled time.</li>
                 </ol>
-                <div className="mt-6 p-4 bg-indigo-50 dark:bg-gray-700 rounded-lg text-indigo-800 dark:text-indigo-200">
-                    <p><span className="font-bold">Note:</span> The auto-post toggle in this demo saves your preference but does not perform the actual posting. This page explains the architecture required for a live production environment.</p>
-                </div>
             </div>
         </div>
     )
