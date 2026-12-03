@@ -3,18 +3,27 @@ import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, collection, doc, onSnapshot, addDoc, deleteDoc, updateDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { Calendar as IconCalendar, Users, Lightbulb, BarChart2, LayoutDashboard, Loader2, Save, Trash2, Edit, Menu, X, Sun, Moon, Link as LinkIcon, PlusCircle, BrainCircuit, Share2, LogOut, Info, LifeBuoy, Send, TrendingUp, Image as ImageIcon, Sparkles, CheckCircle, Video } from 'lucide-react';
+import { Calendar as IconCalendar, Users, Lightbulb, BarChart2, LayoutDashboard, Loader2, Save, Trash2, Edit, Menu, X, Sun, Moon, Link as LinkIcon, PlusCircle, BrainCircuit, Share2, LogOut, Info, LifeBuoy, Send, TrendingUp, Image as ImageIcon, CheckCircle, Video } from 'lucide-react';
 
 // --- Firebase Configuration ---
-// These global variables are provided by the hosting environment. Using them is secure.
+// Configure via environment variables (.env.local) or hosting-injected __firebase_config.
 // eslint-disable-next-line no-undef
 const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
-    apiKey: "AIzaSyCrq8mdpPnP4y6hKGo9t-TPt-PnAROZBhM",
-    authDomain: "contentflow-ai-895d4.firebaseapp.com",
-    projectId: "contentflow-ai-895d4",
-    storageBucket: "contentflow-ai-895d4.appspot.com",
-    messagingSenderId: "YOUR_MESSAGING_SENDER_ID", // Please get this from your Firebase console
-    appId: "contentflow-ai-895d4"
+    apiKey: process.env.REACT_APP_FIREBASE_API_KEY || "",
+    authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN || "",
+    projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID || "",
+    storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET || "",
+    messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID || "",
+    appId: process.env.REACT_APP_FIREBASE_APP_ID || ""
+};
+
+const GEMINI_API_KEY = process.env.REACT_APP_GEMINI_API_KEY || "";
+
+const getGeminiEndpoint = (model, action = "generateContent") => {
+    if (!GEMINI_API_KEY) {
+        throw new Error("Missing REACT_APP_GEMINI_API_KEY environment variable.");
+    }
+    return `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}?key=${encodeURIComponent(GEMINI_API_KEY)}`;
 };
 
 // eslint-disable-next-line no-undef
@@ -274,7 +283,7 @@ const TrendingTopics = () => {
             generationConfig: { responseMimeType: "application/json" }
         };
         try {
-            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const response = await fetch(getGeminiEndpoint('gemini-2.5-flash-preview-05-20'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (!response.ok) throw new Error(`API Error: ${response.statusText}`);
             
             const result = await response.json();
@@ -466,7 +475,7 @@ const ContentIdeation = ({ userId, showNotification }) => {
         const systemPrompt = "You are a content strategist. Generate 3 diverse, engaging content ideas for the given topic. For each, provide a compelling 'headline' and 'body'. Respond as a valid JSON array of objects.";
         const payload = { contents: [{ parts: [{ text: `Topic: ${topic}` }] }], systemInstruction: { parts: [{ text: systemPrompt }] }, generationConfig: { responseMimeType: "application/json" } };
         try {
-            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const response = await fetch(getGeminiEndpoint('gemini-2.5-flash-preview-05-20'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (!response.ok) throw new Error("API Error");
             const result = await response.json();
             let generatedIdeas = JSON.parse(result.candidates[0].content.parts[0].text);
@@ -482,7 +491,7 @@ const ContentIdeation = ({ userId, showNotification }) => {
                     if (contentType === 'image') {
                         const imgPrompt = `A visually appealing, professional image for a social media post about: "${idea.headline}". Style: vibrant, modern, clean.`;
                         const imgPayload = { instances: [{ prompt: imgPrompt }], parameters: { "sampleCount": 1 } };
-                        const imgResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(imgPayload) });
+                        const imgResponse = await fetch(getGeminiEndpoint('imagen-3.0-generate-002', 'predict'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(imgPayload) });
                         if(imgResponse.ok) {
                             const imgResult = await imgResponse.json();
                             const imageUrl = `data:image/png;base64,${imgResult.predictions[0].bytesBase64Encoded}`;
@@ -682,7 +691,7 @@ const ContentCalendar = ({ userId, showNotification }) => {
         const systemPrompt = "You are an expert content strategist. A user wants a content plan. Generate 7 content ideas for their request. For each idea, provide a unique 'headline' and a 'body'. Respond with a valid JSON array of 7 objects. Do not include any text outside of the JSON array.";
         const payload = { contents: [{ parts: [{ text: calendarRequest }] }], systemInstruction: { parts: [{ text: systemPrompt }] }, generationConfig: { responseMimeType: "application/json" } };
         try {
-            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const response = await fetch(getGeminiEndpoint('gemini-2.5-flash-preview-05-20'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
             if (!response.ok) throw new Error("API Error");
             const result = await response.json(); const ideas = JSON.parse(result.candidates[0].content.parts[0].text);
             const today = new Date();
