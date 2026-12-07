@@ -1,37 +1,17 @@
 
 {
   "id": "./",
+  "name": "Content Flow AI — Intelligent Content Workspace",
   "short_name": "Content Flow AI",
-  "name": "Content Flow AI - Intelligent Content Workspace",
-  "description": "An AI-powered workspace designed to simplify content creation, organization, management, and productivity.",
+  "description": "Create, organize, manage, and optimize your content with an intelligent AI-powered workspace designed for seamless creativity and productivity.",
   "lang": "en",
   "dir": "ltr",
-  "icons": [
-    {
-      "src": "favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
-    },
-    {
-      "src": "logo192.png",
-      "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "any"
-    },
-    {
-      "src": "logo512.png",
-      "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "any"
-    }
-  ],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": [
     "standalone",
-    "minimal-ui",
-    "browser"
+    "minimal-ui"
   ],
   "orientation": "any",
   "theme_color": "#0f172a",
@@ -40,6 +20,38 @@
     "productivity",
     "business",
     "utilities"
+  ],
+  "icons": [
+    {
+      "src": "favicon.ico",
+      "sizes": "16x16 32x32 48x48 64x64",
+      "type": "image/x-icon",
+      "purpose": "any"
+    },
+    {
+      "src": "logo192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "logo512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "maskable192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "maskable512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "prefer_related_applications": false
 }
